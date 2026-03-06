@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pocket Sales Coach Playground</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  </head>
+  <body class="min-h-screen bg-slate-950 text-slate-100 overflow-y-auto">
+    <div class="mx-auto flex min-h-screen max-w-7xl flex-col px-4 py-6 sm:px-6 lg:px-8">
+      <header class="mb-6 flex shrink-0 flex-col gap-3 border-b border-slate-800 pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div class="min-w-0 flex-1">
+          <h1 class="text-2xl font-semibold tracking-tight">Pocket Sales Coach Playground</h1>
+          <p class="mt-1 text-sm text-slate-400">
+            Upload a PDF, choose a model, and chat with your n8n workflow.
+          </p>
+        </div>
+        <div class="mt-3 shrink-0 sm:mt-0">
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3 text-sm text-slate-300 shadow-lg shadow-black/20">
+            <div class="font-medium text-slate-200">n8n webhook</div>
+            <div class="mt-1 text-xs text-slate-400">Set your workflow URL below before testing.</div>
+          </div>
+        </div>
+      </header>
+
+      <div class="grid min-h-0 flex-1 gap-6 overflow-hidden lg:grid-cols-[380px_minmax(0,1fr)] lg:grid-rows-1">
+        <aside class="flex min-h-0 flex-col overflow-y-auto lg:max-h-[calc(100vh-12rem)]">
+          <div class="space-y-6 pb-4">
+          <section class="rounded-3xl border border-slate-800 bg-slate-900/70 p-5 shadow-xl shadow-black/20">
+            <h2 class="text-lg font-medium">Configuration</h2>
+            <div class="mt-5 space-y-4">
+              <div>
+                <label for="webhookUrl" class="mb-2 block text-sm font-medium text-slate-300">n8n Webhook URL</label>
+                <input
+                  id="webhookUrl"
+                  type="url"
+                  placeholder="https://your-n8n/webhook/..."
+                  class="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none transition focus:border-sky-500"
+                />
+              </div>
+
+              <div>
+                <label for="model" class="mb-2 block text-sm font-medium text-slate-300">Model</label>
+                <select
+                  id="model"
+                  class="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none transition focus:border-sky-500"
+                >
+                  <option value="claude">Claude 3.5 Sonnet</option>
+                  <option value="gpt4o">GPT-4o</option>
+                  <option value="gemini">Gemini 1.5 Pro</option>
+                </select>
+              </div>
+
+              <div>
+                <label for="pdfFile" class="mb-2 block text-sm font-medium text-slate-300">Knowledge Base PDF</label>
+                <label
+                  for="pdfFile"
+                  class="flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-950 px-4 py-5 text-center transition hover:border-sky-500 hover:bg-slate-900"
+                >
+                  <div class="text-sm font-medium text-slate-200">Upload PDF</div>
+                  <div class="mt-1 text-xs text-slate-400">Choose one PDF file; text will be extracted in the browser</div>
+                  <div id="fileName" class="mt-4 text-xs text-sky-300"></div>
+                </label>
+                <input id="pdfFile" type="file" accept="application/pdf" class="hidden" />
+              </div>
+
+              <div id="extractionBlock" class="rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm hidden">
+                <div class="mb-2 text-xs font-medium text-slate-400">Extraction status</div>
+                <div id="extractionStatus" class="text-slate-300">—</div>
+                <div class="mt-3 space-y-1 text-xs text-slate-400">
+                  <div id="extractionFileName">File: —</div>
+                  <div id="extractionLength">Length: —</div>
+                  <div id="extractionSuccess">Parsing: —</div>
+                </div>
+                <div id="extractionError" class="mt-2 text-xs text-rose-400 hidden"></div>
+              </div>
+
+              <div>
+                <label for="sessionId" class="mb-2 block text-sm font-medium text-slate-300">Session ID</label>
+                <input
+                  id="sessionId"
+                  type="text"
+                  class="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none transition focus:border-sky-500"
+                />
+                <p class="mt-2 text-xs text-slate-500">Used to keep conversation state in your workflow.</p>
+              </div>
+
+              <button
+                id="clearChatBtn"
+                type="button"
+                class="w-full rounded-2xl border border-slate-700 px-4 py-3 text-sm font-medium text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
+              >
+                Clear chat
+              </button>
+            </div>
+          </section>
+
+          <section class="rounded-3xl border border-slate-800 bg-slate-900/70 p-5 shadow-xl shadow-black/20">
+            <h2 class="text-lg font-medium">Request preview</h2>
+            <pre id="requestPreview" class="mt-4 max-h-48 overflow-auto rounded-2xl bg-slate-950 p-4 text-xs text-slate-300">{
+  "selectedModel": "claude",
+  "sessionId": "...",
+  "message": "...",
+  "knowledgeBaseTextLength": 0
+}</pre>
+          </section>
+          </div>
+        </aside>
+
+        <main class="flex min-h-[400px] flex-col overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/70 shadow-xl shadow-black/20 lg:min-h-0">
+          <div class="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-4">
+            <div>
+              <h2 class="text-lg font-medium">Chat</h2>
+              <p class="mt-1 text-sm text-slate-400">Talk to your sales coaching agent.</p>
+            </div>
+            <div id="statusBadge" class="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">Idle</div>
+          </div>
+
+          <div id="messages" class="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-behavior-y-contain px-5 py-5 max-h-[70vh] lg:max-h-[calc(100vh-16rem)]">
+            <div class="max-w-2xl rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-sm text-slate-300">
+              Upload a PDF, choose a model, and send your first message.
+            </div>
+          </div>
+
+          <div class="shrink-0 border-t border-slate-800 px-5 py-4">
+            <form id="chatForm" class="space-y-3">
+              <textarea
+                id="messageInput"
+                rows="4"
+                placeholder="Ask the agent something about the sales process..."
+                class="w-full resize-none rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm outline-none transition focus:border-sky-500"
+              ></textarea>
+
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div class="text-xs text-slate-500">
+                  Payload: application/json (selectedModel, sessionId, message, knowledgeBaseText)
+                </div>
+                <button
+                  id="sendBtn"
+                  type="submit"
+                  class="inline-flex items-center justify-center rounded-2xl bg-sky-600 px-5 py-3 text-sm font-medium text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-700"
+                  disabled
+                >
+                  Send message
+                </button>
+              </div>
+            </form>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <script>
+      if (typeof pdfjsLib !== 'undefined') {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const elements = {
+        webhookUrl: document.getElementById('webhookUrl'),
+        model: document.getElementById('model'),
+        pdfFile: document.getElementById('pdfFile'),
+        fileName: document.getElementById('fileName'),
+        extractionBlock: document.getElementById('extractionBlock'),
+        extractionStatus: document.getElementById('extractionStatus'),
+        extractionFileName: document.getElementById('extractionFileName'),
+        extractionLength: document.getElementById('extractionLength'),
+        extractionSuccess: document.getElementById('extractionSuccess'),
+        extractionError: document.getElementById('extractionError'),
+        sessionId: document.getElementById('sessionId'),
+        requestPreview: document.getElementById('requestPreview'),
+        statusBadge: document.getElementById('statusBadge'),
+        messages: document.getElementById('messages'),
+        chatForm: document.getElementById('chatForm'),
+        messageInput: document.getElementById('messageInput'),
+        sendBtn: document.getElementById('sendBtn'),
+        clearChatBtn: document.getElementById('clearChatBtn'),
+      };
+
+      const SESSION_STORAGE_KEY = 'pocketSalesSessionId';
+      const STORAGE_KEY_WEBHOOK = 'pocketSalesWebhookUrl';
+      const STORAGE_KEY_MODEL = 'pocketSalesModel';
+      const STORAGE_KEY_FILE_NAME = 'pocketSalesFileName';
+      const STORAGE_KEY_KNOWLEDGE_TEXT = 'pocketSalesKnowledgeBaseText';
+
+      const state = {
+        messages: [],
+        uploadedFile: null,
+        knowledgeBaseText: null,
+        pdfFileName: null,
+        extractionStatus: 'idle',
+        extractionError: null,
+      };
+
+      function generateSessionId() {
+        return 'session-' + Math.random().toString(36).slice(2, 10);
+      }
+
+      function getStoredSessionId() {
+        try {
+          return sessionStorage.getItem(SESSION_STORAGE_KEY);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setStoredSessionId(value) {
+        try {
+          if (value) {
+            sessionStorage.setItem(SESSION_STORAGE_KEY, value);
+          } else {
+            sessionStorage.removeItem(SESSION_STORAGE_KEY);
+          }
+        } catch (e) {}
+      }
+
+      function getStoredWebhook() {
+        try {
+          return sessionStorage.getItem(STORAGE_KEY_WEBHOOK);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setStoredWebhook(value) {
+        try {
+          if (value) sessionStorage.setItem(STORAGE_KEY_WEBHOOK, value.trim());
+          else sessionStorage.removeItem(STORAGE_KEY_WEBHOOK);
+        } catch (e) {}
+      }
+
+      function getStoredModel() {
+        try {
+          return sessionStorage.getItem(STORAGE_KEY_MODEL);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function setStoredModel(value) {
+        try {
+          if (value) sessionStorage.setItem(STORAGE_KEY_MODEL, value);
+          else sessionStorage.removeItem(STORAGE_KEY_MODEL);
+        } catch (e) {}
+      }
+
+      function getStoredFile() {
+        try {
+          const name = sessionStorage.getItem(STORAGE_KEY_FILE_NAME);
+          const text = sessionStorage.getItem(STORAGE_KEY_KNOWLEDGE_TEXT);
+          return { fileName: name, knowledgeBaseText: text };
+        } catch (e) {
+          return { fileName: null, knowledgeBaseText: null };
+        }
+      }
+
+      function setStoredFile(fileName, knowledgeBaseText) {
+        try {
+          if (fileName) sessionStorage.setItem(STORAGE_KEY_FILE_NAME, fileName);
+          else sessionStorage.removeItem(STORAGE_KEY_FILE_NAME);
+          if (knowledgeBaseText) sessionStorage.setItem(STORAGE_KEY_KNOWLEDGE_TEXT, knowledgeBaseText);
+          else sessionStorage.removeItem(STORAGE_KEY_KNOWLEDGE_TEXT);
+        } catch (e) {}
+      }
+
+      function clearStoredFile() {
+        try {
+          sessionStorage.removeItem(STORAGE_KEY_FILE_NAME);
+          sessionStorage.removeItem(STORAGE_KEY_KNOWLEDGE_TEXT);
+        } catch (e) {}
+      }
+
+      function setStatus(text, tone = 'idle') {
+        elements.statusBadge.textContent = text;
+        elements.statusBadge.className = 'rounded-full border px-3 py-1 text-xs';
+
+        if (tone === 'loading') {
+          elements.statusBadge.classList.add('border-amber-500/40', 'bg-amber-500/10', 'text-amber-200');
+          return;
+        }
+
+        if (tone === 'success') {
+          elements.statusBadge.classList.add('border-emerald-500/40', 'bg-emerald-500/10', 'text-emerald-200');
+          return;
+        }
+
+        if (tone === 'error') {
+          elements.statusBadge.classList.add('border-rose-500/40', 'bg-rose-500/10', 'text-rose-200');
+          return;
+        }
+
+        elements.statusBadge.classList.add('border-slate-700', 'text-slate-300');
+      }
+
+      function escapeHtml(value) {
+        return value
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;')
+          .replaceAll("'", '&#039;');
+      }
+
+      function cleanText(raw) {
+        if (raw == null || typeof raw !== 'string') return '';
+        return raw
+          .replace(/(?:\r?\n\s*){3,}/g, '\n\n')
+          .replace(/[ \t]+/g, ' ')
+          .trim();
+      }
+
+      async function extractTextFromPDF(file) {
+        if (!file || file.type !== 'application/pdf') {
+          throw new Error('Invalid file type. Please select a PDF file.');
+        }
+        if (typeof pdfjsLib === 'undefined') {
+          throw new Error('PDF library not loaded. Please refresh the page.');
+        }
+
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const numPages = pdf.numPages;
+        const pageTexts = [];
+
+        for (let i = 1; i <= numPages; i++) {
+          const page = await pdf.getPage(i);
+          const textContent = await page.getTextContent();
+          const pageText = textContent.items.map(function (item) { return item.str; }).join(' ');
+          pageTexts.push(pageText);
+        }
+
+        return pageTexts.join('\n');
+      }
+
+      function renderMessages() {
+        if (!state.messages.length) {
+          elements.messages.innerHTML = `
+            <div class="max-w-2xl rounded-3xl border border-slate-800 bg-slate-950 px-4 py-3 text-sm text-slate-300">
+              Upload a PDF, choose a model, and send your first message.
+            </div>
+          `;
+          return;
+        }
+
+        elements.messages.innerHTML = state.messages
+          .map((message) => {
+            const isUser = message.role === 'user';
+            return `
+              <div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+                <div class="max-w-3xl rounded-3xl border px-4 py-3 text-sm leading-6 ${
+                  isUser
+                    ? 'border-sky-500/30 bg-sky-500/10 text-sky-50'
+                    : 'border-slate-800 bg-slate-950 text-slate-200'
+                }">
+                  <div class="mb-2 text-xs font-medium uppercase tracking-[0.16em] ${
+                    isUser ? 'text-sky-200/80' : 'text-slate-500'
+                  }">${isUser ? 'User' : 'Assistant'}</div>
+                  <div class="whitespace-pre-wrap">${escapeHtml(message.content)}</div>
+                  ${message.meta ? `<div class="mt-3 text-xs text-slate-500">${escapeHtml(message.meta)}</div>` : ''}
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        elements.messages.scrollTop = elements.messages.scrollHeight;
+      }
+
+      function updateExtractionUI() {
+        if (state.extractionStatus === 'idle' && !state.uploadedFile) {
+          elements.extractionBlock.classList.add('hidden');
+          elements.fileName.textContent = state.pdfFileName ? state.pdfFileName + ' (re-upload to use)' : '';
+          return;
+        }
+
+        elements.extractionBlock.classList.remove('hidden');
+        elements.extractionError.classList.add('hidden');
+        elements.extractionError.textContent = '';
+
+        if (state.extractionStatus === 'extracting') {
+          elements.extractionStatus.textContent = 'Extracting text…';
+          elements.extractionFileName.textContent = 'File: ' + (state.pdfFileName || '—');
+          elements.extractionLength.textContent = 'Length: —';
+          elements.extractionSuccess.textContent = 'Parsing: in progress';
+          return;
+        }
+
+        if (state.extractionStatus === 'error') {
+          elements.extractionStatus.textContent = 'Extraction failed';
+          elements.extractionFileName.textContent = 'File: ' + (state.pdfFileName || '—');
+          elements.extractionLength.textContent = 'Length: —';
+          elements.extractionSuccess.textContent = 'Parsing: failed';
+          elements.extractionError.textContent = state.extractionError || 'Unknown error';
+          elements.extractionError.classList.remove('hidden');
+          return;
+        }
+
+        if (state.extractionStatus === 'success') {
+          const len = state.knowledgeBaseText ? state.knowledgeBaseText.length : 0;
+          elements.extractionStatus.textContent = 'Ready';
+          elements.extractionFileName.textContent = 'File: ' + (state.pdfFileName || '—');
+          elements.extractionLength.textContent = 'Length: ' + len + ' characters';
+          elements.extractionSuccess.textContent = 'Parsing: succeeded';
+          return;
+        }
+
+        elements.extractionStatus.textContent = '—';
+        elements.extractionFileName.textContent = 'File: —';
+        elements.extractionLength.textContent = 'Length: —';
+        elements.extractionSuccess.textContent = 'Parsing: —';
+      }
+
+      function updatePreview() {
+        const preview = {
+          selectedModel: elements.model.value,
+          sessionId: elements.sessionId.value,
+          message: elements.messageInput.value || '...',
+          knowledgeBaseTextLength: state.knowledgeBaseText ? state.knowledgeBaseText.length : 0,
+        };
+        elements.requestPreview.textContent = JSON.stringify(preview, null, 2);
+      }
+
+      function updateSendButton() {
+        const hasWebhook = elements.webhookUrl.value.trim().length > 0;
+        const hasModel = true;
+        const extractionOk = state.extractionStatus === 'success' && state.knowledgeBaseText && state.knowledgeBaseText.length > 0;
+        const hasMessage = elements.messageInput.value.trim().length > 0;
+        elements.sendBtn.disabled = !(hasWebhook && hasModel && extractionOk && hasMessage);
+      }
+
+      function getAssistantText(payload) {
+        if (typeof payload === 'string') return payload;
+        if (payload?.output) return payload.output;
+        if (payload?.answer) return payload.answer;
+        if (payload?.text) return payload.text;
+        if (payload?.message) return payload.message;
+        if (payload?.data?.answer) return payload.data.answer;
+        if (Array.isArray(payload) && payload[0]?.json?.answer) return payload[0].json.answer;
+        return JSON.stringify(payload, null, 2);
+      }
+
+      async function sendMessage(event) {
+        event.preventDefault();
+
+        const webhookUrl = elements.webhookUrl.value.trim();
+        const message = elements.messageInput.value.trim();
+        const selectedModel = elements.model.value;
+        const sessionId = elements.sessionId.value.trim();
+
+        if (!webhookUrl) {
+          setStatus('Error', 'error');
+          return;
+        }
+
+        if (state.extractionStatus !== 'success' || !state.knowledgeBaseText) {
+          setStatus('Error', 'error');
+          return;
+        }
+
+        if (!message) {
+          setStatus('Error', 'error');
+          return;
+        }
+
+        state.messages.push({ role: 'user', content: message });
+        renderMessages();
+        setStatus('Sending...', 'loading');
+        elements.sendBtn.disabled = true;
+
+        const body = {
+          selectedModel: selectedModel,
+          sessionId: sessionId,
+          message: message,
+          knowledgeBaseText: state.knowledgeBaseText,
+        };
+
+        try {
+          const response = await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+
+          const contentType = response.headers.get('content-type') || '';
+          const payload = contentType.includes('application/json') ? await response.json() : await response.text();
+
+          if (!response.ok) {
+            const errMsg = typeof payload === 'string' ? payload : (payload?.message || JSON.stringify(payload));
+            throw new Error(errMsg);
+          }
+
+          const assistantText = getAssistantText(payload);
+          state.messages.push({
+            role: 'assistant',
+            content: assistantText,
+            meta: `Model: ${selectedModel}${response.status ? ` • HTTP ${response.status}` : ''}`,
+          });
+
+          updatePreview();
+          updateSendButton();
+          renderMessages();
+          setStatus('Success', 'success');
+        } catch (error) {
+          state.messages.push({
+            role: 'assistant',
+            content: 'Request failed.\n\n' + (error.message || String(error)),
+            meta: `Model: ${selectedModel}`,
+          });
+          renderMessages();
+          setStatus('Error', 'error');
+        } finally {
+          elements.messageInput.value = '';
+          elements.sendBtn.disabled = false;
+          updatePreview();
+          updateSendButton();
+        }
+      }
+
+      function clearChat() {
+        state.messages = [];
+        elements.messageInput.value = '';
+        setStoredSessionId(null);
+        elements.sessionId.value = generateSessionId();
+        setStoredSessionId(elements.sessionId.value);
+        setStoredWebhook(null);
+        elements.webhookUrl.value = '';
+        setStoredModel(null);
+        clearStoredFile();
+        state.knowledgeBaseText = null;
+        state.pdfFileName = null;
+        state.uploadedFile = null;
+        state.extractionStatus = 'idle';
+        state.extractionError = null;
+        elements.fileName.textContent = '';
+        elements.pdfFile.value = '';
+        renderMessages();
+        updateExtractionUI();
+        updatePreview();
+        updateSendButton();
+        setStatus('Idle');
+      }
+
+      async function onPdfFileChange(event) {
+        const file = event.target.files?.[0] || null;
+
+        state.uploadedFile = null;
+        state.knowledgeBaseText = null;
+        state.pdfFileName = null;
+        state.extractionStatus = 'idle';
+        state.extractionError = null;
+
+        if (!file) {
+          elements.fileName.textContent = '';
+          updateExtractionUI();
+          updatePreview();
+          updateSendButton();
+          return;
+        }
+
+        if (file.type !== 'application/pdf') {
+          state.extractionStatus = 'error';
+          state.extractionError = 'Invalid file type. Please select a PDF file.';
+          state.pdfFileName = file.name;
+          elements.fileName.textContent = file.name + ' (invalid type)';
+          updateExtractionUI();
+          updatePreview();
+          updateSendButton();
+          return;
+        }
+
+        state.pdfFileName = file.name;
+        state.uploadedFile = file;
+        state.extractionStatus = 'extracting';
+        elements.fileName.textContent = file.name + ' (' + Math.round(file.size / 1024) + ' KB)';
+        updateExtractionUI();
+        updatePreview();
+        updateSendButton();
+
+        try {
+          const rawText = await extractTextFromPDF(file);
+          const cleaned = cleanText(rawText);
+
+          if (!cleaned || cleaned.length === 0) {
+            state.extractionStatus = 'error';
+            state.extractionError = 'No text could be extracted from this PDF. It may be image-only or empty.';
+            updateExtractionUI();
+          } else {
+            state.knowledgeBaseText = cleaned;
+            state.extractionStatus = 'success';
+            setStoredFile(state.pdfFileName, cleaned);
+            updateExtractionUI();
+          }
+        } catch (err) {
+          state.extractionStatus = 'error';
+          state.extractionError = err.message || 'PDF parsing failed.';
+          updateExtractionUI();
+        }
+
+        updatePreview();
+        updateSendButton();
+      }
+
+      elements.pdfFile.addEventListener('change', onPdfFileChange);
+      elements.model.addEventListener('change', function () {
+        setStoredModel(elements.model.value);
+        updatePreview();
+        updateSendButton();
+      });
+      elements.messageInput.addEventListener('input', function () {
+        updatePreview();
+        updateSendButton();
+      });
+      elements.webhookUrl.addEventListener('input', function () {
+        setStoredWebhook(elements.webhookUrl.value);
+        updatePreview();
+        updateSendButton();
+      });
+      elements.sessionId.addEventListener('input', function () {
+        setStoredSessionId(elements.sessionId.value.trim());
+        updatePreview();
+      });
+      elements.chatForm.addEventListener('submit', sendMessage);
+      elements.clearChatBtn.addEventListener('click', clearChat);
+
+      const stored = getStoredSessionId();
+      elements.sessionId.value = stored && stored.length > 0 ? stored : generateSessionId();
+      if (!stored) setStoredSessionId(elements.sessionId.value);
+
+      const storedWebhook = getStoredWebhook();
+      if (storedWebhook) elements.webhookUrl.value = storedWebhook;
+
+      const storedModel = getStoredModel();
+      if (storedModel) {
+        const opt = elements.model.querySelector('option[value="' + storedModel + '"]');
+        if (opt) elements.model.value = storedModel;
+      } else {
+        setStoredModel(elements.model.value);
+      }
+
+      const storedFile = getStoredFile();
+      if (storedFile.knowledgeBaseText && storedFile.knowledgeBaseText.length > 0) {
+        state.pdfFileName = storedFile.fileName || 'Previous session';
+        state.knowledgeBaseText = storedFile.knowledgeBaseText;
+        state.extractionStatus = 'success';
+        elements.fileName.textContent = state.pdfFileName + ' (from previous session)';
+      } else if (storedFile.fileName) {
+        state.pdfFileName = storedFile.fileName;
+        elements.fileName.textContent = storedFile.fileName + ' (re-upload to use)';
+      }
+
+      updatePreview();
+      updateExtractionUI();
+      renderMessages();
+      setStatus('Idle');
+      updateSendButton();
+    </script>
+  </body>
+</html>
